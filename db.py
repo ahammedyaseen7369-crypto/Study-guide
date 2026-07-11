@@ -11,6 +11,7 @@ import time
 import uuid
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "data", "study.db")
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 
 def get_db():
