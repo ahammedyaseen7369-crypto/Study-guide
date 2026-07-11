@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tutor — study desk</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div id="app">
+
+  <!-- LEFT RAIL -->
+  <aside id="rail">
+    <div id="rail-header">
+      <div class="mark">tutor<span>.</span></div>
+      <button class="lib-btn" id="library-btn">
+        <span>My chapters</span><span>›</span>
+      </button>
+      <button class="lib-btn" id="new-chapter-btn">
+        <span>+ New chapter</span><span></span>
+      </button>
+    </div>
+
+    <div id="concept-list"></div>
+
+    <div id="rail-footer">
+      <div id="key-status"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main id="main">
+    <div id="topbar">
+      <div class="chapter-title" id="chapter-title-bar">Study Tutor</div>
+      <div class="mode-tabs" id="mode-tabs"></div>
+    </div>
+
+    <div id="content"><div class="inner" id="inner"></div></div>
+  </main>
+
+  <!-- VOICE OVERLAY -->
+  <div id="voice-overlay" class="hidden">
+    <div class="voice-orb" id="voice-orb">
+      <div class="orb-core"></div>
+    </div>
+    <div class="voice-status" id="voice-status">Tap to speak</div>
+    <div class="voice-transcript" id="voice-transcript"></div>
+    <button class="ghost-btn voice-close" id="voice-close">Close voice mode</button>
+  </div>
+
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
