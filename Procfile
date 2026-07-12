@@ -1,1 +1,1 @@
-web: gunicorn app:app --timeout 120 --workers 2
+web: gunicorn app:app --worker-class gthread --workers 2 --threads 4 --timeout 120

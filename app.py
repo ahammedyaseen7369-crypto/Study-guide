@@ -7,6 +7,7 @@ Then open: http://localhost:5000
 """
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, request, jsonify, render_template, send_from_directory
 from dotenv import load_dotenv
 
@@ -99,10 +100,13 @@ def api_upload_chapter():
         if not raw_text:
             return jsonify({"error": "No content provided — upload files or paste text"}), 400
 
-        summary = ai.summarize_chapter(title, raw_text)
-        chapter_id = db.create_chapter(title, subject, raw_text, summary)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            summary_future = pool.submit(ai.summarize_chapter, title, raw_text)
+            concepts_future = pool.submit(ai.extract_concepts, title, raw_text)
+            summary = summary_future.result()
+            concepts = concepts_future.result()
 
-        concepts = ai.extract_concepts(title, raw_text)
+        chapter_id = db.create_chapter(title, subject, raw_text, summary)
         db.add_concepts(chapter_id, concepts)
 
         return jsonify({"chapter_id": chapter_id, "summary": summary, "concept_count": len(concepts)})
@@ -188,13 +192,19 @@ def api_quiz_full_test():
     chapter_id = data["chapter_id"]
     chapter = db.get_chapter(chapter_id)
     concepts = db.list_concepts(chapter_id)
-    all_questions = []
-    for c in concepts:
+
+    def gen_for_concept(c):
         qs = ai.generate_quiz(chapter["title"], c["name"], c["summary"], chapter["raw_text"], n=2)
         for q in qs:
             q["concept_id"] = c["id"]
             q["concept_name"] = c["name"]
-        all_questions.extend(qs)
+        return qs
+
+    all_questions = []
+    with ThreadPoolExecutor(max_workers=min(8, len(concepts) or 1)) as pool:
+        for qs in pool.map(gen_for_concept, concepts):
+            all_questions.extend(qs)
+
     return jsonify({"questions": all_questions, "chapter_id": chapter_id})
 
 
@@ -239,6 +249,26 @@ def api_get_flashcards(concept_id):
 @app.route("/api/progress/<chapter_id>", methods=["GET"])
 def api_progress(chapter_id):
     return jsonify(db.chapter_progress(chapter_id))
+
+
+# ---------------- Sessions ----------------
+@app.route("/api/session/end", methods=["POST"])
+def api_session_end():
+    data = request.json
+    result = db.end_session(
+        chapter_id=data.get("chapter_id"),
+        chapter_title=data.get("chapter_title", "Untitled"),
+        started_at=data["started_at"],
+        questions_answered=data.get("questions_answered", 0),
+        questions_correct=data.get("questions_correct", 0),
+        doubts_asked=data.get("doubts_asked", 0),
+    )
+    return jsonify(result)
+
+
+@app.route("/api/sessions", methods=["GET"])
+def api_sessions_list():
+    return jsonify(db.list_sessions())
 
 
 # ---------------- Voice mode ----------------

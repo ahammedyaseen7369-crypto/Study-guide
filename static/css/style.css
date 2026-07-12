@@ -230,6 +230,12 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--amber);outline-o
 .voice-transcript{max-width:500px;text-align:center;color:var(--dim);font-size:14px;line-height:1.6;min-height:40px;padding:0 20px;}
 .voice-close{color:var(--paper);border-color:rgba(244,239,228,0.25);margin-top:10px;}
 .voice-close:hover{border-color:var(--paper);}
+.voice-btn-row{display:flex;gap:10px;margin-top:10px;}
+.voice-end{color:var(--amber);border-color:rgba(224,168,87,0.35);}
+.voice-end:hover{border-color:var(--amber);}
+
+.end-session-btn{border-color:rgba(184,101,79,0.4);color:var(--clay);}
+.end-session-btn:hover{background:var(--clay);color:#fff;border-color:var(--clay);}
 
 /* Modal */
 .modal-overlay{position:fixed;inset:0;background:rgba(20,24,31,0.6);z-index:150;display:flex;align-items:center;justify-content:center;}

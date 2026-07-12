@@ -78,6 +78,18 @@ def init_db():
         content TEXT,
         created_at REAL
     );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        chapter_id TEXT,
+        chapter_title TEXT,
+        started_at REAL,
+        ended_at REAL,
+        duration_seconds INTEGER,
+        questions_answered INTEGER DEFAULT 0,
+        questions_correct INTEGER DEFAULT 0,
+        doubts_asked INTEGER DEFAULT 0
+    );
     """)
     conn.commit()
     conn.close()
@@ -263,3 +275,39 @@ def get_recent_chat(chapter_id, limit=12):
     ).fetchall()
     conn.close()
     return [dict(r) for r in reversed(rows)]
+
+
+# ---------- Sessions ----------
+def end_session(chapter_id, chapter_title, started_at, questions_answered, questions_correct, doubts_asked):
+    """Save a summary of a completed study session."""
+    conn = get_db()
+    sid = new_id()
+    ended_at = time.time()
+    duration = max(0, round(ended_at - started_at))
+    conn.execute(
+        """INSERT INTO sessions
+           (id, chapter_id, chapter_title, started_at, ended_at, duration_seconds,
+            questions_answered, questions_correct, doubts_asked)
+           VALUES (?,?,?,?,?,?,?,?,?)""",
+        (sid, chapter_id, chapter_title, started_at, ended_at, duration,
+         questions_answered, questions_correct, doubts_asked),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "id": sid,
+        "chapter_title": chapter_title,
+        "duration_seconds": duration,
+        "questions_answered": questions_answered,
+        "questions_correct": questions_correct,
+        "doubts_asked": doubts_asked,
+    }
+
+
+def list_sessions(limit=50):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM sessions ORDER BY ended_at DESC LIMIT ?", (limit,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]

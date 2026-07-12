@@ -18,6 +18,7 @@ const state = {
   loading: false,
   loadingLabel: '',
   voice: { active: false, chapterId: null, recording: false, mediaRecorder: null, chunks: [] },
+  session: { startedAt: null, chapterId: null, questionsAnswered: 0, questionsCorrect: 0, doubtsAsked: 0 },
 };
 
 function activeChapter(){ return state.chapters.find(c => c.id === state.activeChapterId); }
@@ -57,6 +58,9 @@ async function selectChapter(id){
     state.activeChapterId = id;
     state.activeConceptIdx = 0;
     state.mode = 'learn';
+    if (state.session.chapterId !== id){
+      state.session = { startedAt: Date.now()/1000, chapterId: id, questionsAnswered:0, questionsCorrect:0, doubtsAsked:0 };
+    }
     render();
   } catch(e){ toast(e.message, true); }
 }
@@ -124,6 +128,9 @@ function renderTopbar(){
     btn.dataset.mode = m;
     tabs.appendChild(btn);
   });
+  const endBtn = el('button','mode-tab end-session-btn','End session');
+  endBtn.onclick = () => endSession();
+  tabs.appendChild(endBtn);
 }
 
 /* ============ RENDER: CONTENT ROUTER ============ */
@@ -371,6 +378,8 @@ async function submitQuizAnswer(current, which){
     current.explanation = current.explanation || res.feedback;
     if (which==='test') store.log.push({question: current.question, correct: res.correct, concept: current.concept_name});
     if (res.correct) store.score++;
+    state.session.questionsAnswered++;
+    if (res.correct) state.session.questionsCorrect++;
     await loadChapters(); // refresh mastery numbers in rail
   } catch(e){ toast(e.message, true); }
   state.loading = false; renderRail(); renderContent();
@@ -558,6 +567,7 @@ async function sendDoubt(){
   try{
     const res = await api('/api/doubt', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({chapter_id: state.activeChapterId, question:q})});
     state.chat.log.push({role:'assistant', content: res.answer});
+    state.session.doubtsAsked++;
   } catch(e){ toast(e.message, true); }
   state.loading = false;
   renderContent();
@@ -601,7 +611,7 @@ async function renderProgress(inner){
 }
 
 /* ============ LIBRARY MODAL ============ */
-function openLibraryModal(){
+async function openLibraryModal(){
   const root = $('#modal-root');
   const overlay = el('div','modal-overlay');
   const box = el('div','modal-box');
@@ -629,6 +639,26 @@ function openLibraryModal(){
     list.appendChild(item);
   });
   box.appendChild(list);
+
+  try{
+    const sessions = await api('/api/sessions');
+    if (sessions.length){
+      box.appendChild(el('div','rail-section-label', 'Recent sessions'));
+      const sessList = el('div','lib-list');
+      sessions.slice(0,5).forEach(s=>{
+        const mins = Math.round(s.duration_seconds/60) || 1;
+        const when = new Date(s.ended_at*1000).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+        const row = el('div','lib-list-item');
+        row.innerHTML = `<div>
+            <div style="font-weight:600;font-size:13px;">${escapeHtml(s.chapter_title)}</div>
+            <div style="font-size:11px;color:rgba(20,24,31,0.5);">${when} · ${mins} min · ${s.questions_correct}/${s.questions_answered} correct · ${s.doubts_asked} doubts</div>
+          </div>`;
+        sessList.appendChild(row);
+      });
+      box.appendChild(sessList);
+    }
+  } catch(e){ /* sessions are non-critical, fail silently */ }
+
   const newBtn = el('button','primary-btn','+ New chapter');
   newBtn.style.width='100%'; newBtn.style.marginTop='16px';
   newBtn.onclick = () => { state.mode='setup'; overlay.remove(); render(); };
@@ -640,6 +670,30 @@ function openLibraryModal(){
   overlay.appendChild(box);
   overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
   root.appendChild(overlay);
+}
+
+async function endSession(){
+  const ch = activeChapter();
+  if (!ch || !state.session.startedAt){ state.mode='setup'; render(); return; }
+  const payload = {
+    chapter_id: ch.id,
+    chapter_title: ch.title,
+    started_at: state.session.startedAt,
+    questions_answered: state.session.questionsAnswered,
+    questions_correct: state.session.questionsCorrect,
+    doubts_asked: state.session.doubtsAsked,
+  };
+  try{
+    const res = await api('/api/session/end', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const mins = Math.round(res.duration_seconds/60) || 1;
+    toast(`Session saved — ${mins} min · ${res.questions_answered} questions (${res.questions_correct} correct) · ${res.doubts_asked} doubts asked`);
+  } catch(e){ toast(e.message, true); }
+
+  if (!$('#voice-overlay').classList.contains('hidden')) closeVoiceMode();
+  state.session = { startedAt: null, chapterId: null, questionsAnswered:0, questionsCorrect:0, doubtsAsked:0 };
+  state.activeChapterId = null;
+  await loadChapters();
+  openLibraryModal();
 }
 
 /* ============ VOICE MODE ============ */
@@ -693,6 +747,7 @@ async function handleVoiceRecordingStop(stream){
   try{
     const res = await api('/api/voice/converse', {method:'POST', body:fd});
     $('#voice-transcript').innerHTML = `<strong>You:</strong> ${escapeHtml(res.question)}<br><br><strong>Tutor:</strong> ${escapeHtml(res.answer)}`;
+    state.session.doubtsAsked++;
     $('#voice-orb').className = 'voice-orb speaking';
     $('#voice-status').textContent = 'Speaking…';
     const audio = new Audio(res.audio_url);
@@ -721,6 +776,7 @@ $('#library-btn').onclick = openLibraryModal;
 $('#new-chapter-btn').onclick = () => { state.mode='setup'; render(); };
 $('#voice-orb').onclick = toggleVoiceRecording;
 $('#voice-close').onclick = closeVoiceMode;
+$('#voice-end-session').onclick = endSession;
 
 function render(){ renderRail(); renderContent(); }
 
